@@ -55,7 +55,6 @@ final class HomepageController
         $limit = self::getSectionLimit($pdo, 'bestsellers', 8);
         $sql = ProductModel::BASE_SELECT . '
                 WHERE p.is_active = 1 AND p.is_bestseller = 1
-                GROUP BY p.id
                 ORDER BY p.sales_count DESC
                 LIMIT ' . $limit;
 
@@ -69,25 +68,12 @@ final class HomepageController
     $limit = self::getSectionLimit($pdo, 'deals', 4);
 
     $sql = ProductModel::BASE_SELECT . '
-            WHERE p.is_active = 1 AND p.is_special_deal = 1
-            GROUP BY p.id
-            HAVING lowest_price IS NOT NULL
-            ORDER BY (
-                (
-                    MAX(CASE WHEN o.is_available = 1 AND o.stock_quantity > 0
-                        THEN o.original_price END)
-                    -
-                    MIN(CASE WHEN o.is_available = 1 AND o.stock_quantity > 0
-                        THEN o.price END)
-                )
-                /
-                NULLIF(
-                    MAX(CASE WHEN o.is_available = 1 AND o.stock_quantity > 0
-                        THEN o.original_price END),
-                    0
-                )
-            ) DESC
-            LIMIT ' . $limit;
+        WHERE p.is_active = 1 AND p.is_special_deal = 1
+        AND o.lowest_price IS NOT NULL
+        ORDER BY (
+            (original_price - lowest_price) / NULLIF(original_price, 0)
+        ) DESC
+        LIMIT ' . $limit;
 
     $rows = array_map(
         [ProductModel::class, 'hydrateRow'],
@@ -103,7 +89,6 @@ final class HomepageController
         $limit = self::getSectionLimit($pdo, 'recent', 4);
         $sql = ProductModel::BASE_SELECT . '
                 WHERE p.is_active = 1
-                GROUP BY p.id
                 ORDER BY p.created_at DESC, p.id DESC
                 LIMIT ' . $limit;
 

@@ -16,15 +16,24 @@ final class ProductModel
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             pl.id AS platform_id, pl.name AS platform_name, pl.slug AS platform_slug, pl.accent_color AS platform_color,
             r.id AS region_id, r.name AS region_name, r.code AS region_code,
-            MIN(CASE WHEN o.is_available = 1 AND o.stock_quantity > 0 THEN o.price END) AS lowest_price,
-            MAX(CASE WHEN o.is_available = 1 AND o.stock_quantity > 0 THEN o.original_price END) AS original_price,
-            SUM(CASE WHEN o.is_available = 1 AND o.stock_quantity > 0 THEN 1 ELSE 0 END) AS offer_count,
-            SUM(CASE WHEN o.is_available = 1 THEN o.stock_quantity ELSE 0 END) AS total_stock
+            o.lowest_price AS lowest_price,
+            o.original_price AS original_price,
+            COALESCE(o.offer_count, 0) AS offer_count,
+            COALESCE(o.total_stock, 0) AS total_stock
         FROM products p
         INNER JOIN categories c ON c.id = p.category_id
         INNER JOIN platforms pl ON pl.id = p.platform_id
         INNER JOIN regions r ON r.id = p.region_id
-        LEFT JOIN product_offers o ON o.product_id = p.id
+                LEFT JOIN (
+            SELECT
+                product_id,
+                MIN(CASE WHEN is_available = 1 AND stock_quantity > 0 THEN price END) AS lowest_price,
+                MAX(CASE WHEN is_available = 1 AND stock_quantity > 0 THEN original_price END) AS original_price,
+                SUM(CASE WHEN is_available = 1 AND stock_quantity > 0 THEN 1 ELSE 0 END) AS offer_count,
+                SUM(CASE WHEN is_available = 1 THEN stock_quantity ELSE 0 END) AS total_stock
+            FROM product_offers
+            GROUP BY product_id
+        ) o ON o.product_id = p.id
     ';
 
     public static function hydrateRow(array $row): array
@@ -70,14 +79,13 @@ final class ProductModel
 
     public static function listAllForAdmin(PDO $pdo): array
     {
-        $sql = self::BASE_SELECT . ' GROUP BY p.id ORDER BY p.id DESC';
+        $sql = self::BASE_SELECT . ' ORDER BY p.id DESC';
         return array_map([self::class, 'hydrateRow'], $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC));
     }
 
     public static function listFiltered(PDO $pdo, array $query): array
     {
         $where = ['p.is_active = 1'];
-        $having = [];
         $params = [];
 
         if (!empty($query['platform'])) {
@@ -99,14 +107,14 @@ final class ProductModel
             $params[':q_pub'] = $qLike;
         }
         if (($query['available'] ?? '') === 'true' || ($query['available'] ?? '') === '1') {
-            $having[] = 'offer_count > 0';
+            $where[] = 'o.offer_count > 0';
         }
         if (isset($query['min_price']) && $query['min_price'] !== '' && is_numeric($query['min_price'])) {
-            $having[] = 'lowest_price >= :min_price';
+            $where[] = 'o.lowest_price >= :min_price';
             $params[':min_price'] = (float) $query['min_price'];
         }
         if (isset($query['max_price']) && $query['max_price'] !== '' && is_numeric($query['max_price'])) {
-            $having[] = 'lowest_price <= :max_price';
+            $where[] = 'o.lowest_price <= :max_price';
             $params[':max_price'] = (float) $query['max_price'];
         }
 
@@ -126,9 +134,7 @@ final class ProductModel
         $offset = ($page - 1) * $limit;
 
         $whereSql = 'WHERE ' . implode(' AND ', $where);
-        $havingSql = !empty($having) ? 'HAVING ' . implode(' AND ', $having) : '';
-
-        $baseSql = self::BASE_SELECT . " {$whereSql} GROUP BY p.id {$havingSql}";
+        $baseSql = self::BASE_SELECT . " {$whereSql}";
 
         $countStmt = $pdo->prepare("SELECT COUNT(*) FROM ({$baseSql}) AS filtered");
         $countStmt->execute($params);
@@ -152,7 +158,7 @@ final class ProductModel
 
     public static function findById(PDO $pdo, int $id): ?array
     {
-        $sql = self::BASE_SELECT . ' WHERE p.id = :id GROUP BY p.id LIMIT 1';
+        $sql = self::BASE_SELECT . ' WHERE p.id = :id LIMIT 1';
         $stmt = $pdo->prepare($sql);
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
