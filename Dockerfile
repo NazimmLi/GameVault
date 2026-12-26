@@ -6,8 +6,9 @@ FROM php:8.2-apache
 
 # Install curl (for container health checks) and compile PDO MySQL + OPcache
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
     && docker-php-ext-install -j"$(nproc)" pdo pdo_mysql opcache \
+    && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # Enable Apache modules required for REST routing, Authorization headers, and CORS
