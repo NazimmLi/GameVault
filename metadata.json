@@ -1,0 +1,8 @@
+{
+  "name": "GameVault — Digital Gaming Marketplace",
+  "description": "Full-stack digital gaming marketplace inspired by Eneba featuring multi-seller offer comparison, typo-tolerant search, persistent cart, simulated checkout with demo digital keys, and role-based admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

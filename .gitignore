@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+vendor/
+
+# Build output
+dist/
+build/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+backend/.env
+
+# SQLite databases
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
+
+# User uploads
+public/uploads/*
+backend/public/uploads/*
+!public/uploads/.gitkeep
+!backend/public/uploads/.gitkeep
+
+# Logs and system files
+*.log
+.DS_Store

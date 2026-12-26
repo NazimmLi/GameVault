@@ -1,0 +1,102 @@
+# ==============================================================================
+# GameVault — Independent Docker Development Stack
+# Services:
+#   - mysql    : MySQL 8.0 (auto-initialized from database/schema.sql & seed.sql)
+#   - backend  : PHP 8.2 + Apache REST API (PDO MySQL, port 8000 -> 80)
+#   - frontend : React + TypeScript + Vite dev server (port 3000 -> 3000)
+#
+# Quick Start:
+#   1. cp backend/.env.example backend/.env
+#   2. Set DB_PASS, MYSQL_PASSWORD, and MYSQL_ROOT_PASSWORD in backend/.env
+#   3. docker compose up -d --build
+# ==============================================================================
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: gamevault-mysql
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/mysql-utf8mb4.cnf:/etc/mysql/conf.d/utf8mb4.cnf:ro
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - gamevault_net
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gamevault-php-api
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override host inside Docker network to point to the mysql service container
+      DB_HOST: mysql
+      DB_PORT: "3306"
+    ports:
+      - "8000:80"
+    volumes:
+      - ./backend:/var/www/html
+      - backend_uploads:/var/www/html/public/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - gamevault_net
+
+  frontend:
+    image: node:22-alpine
+    container_name: gamevault-frontend
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      # Proxy /api and /uploads directly to the Apache + PHP 8.2 container
+      VITE_PHP_BACKEND_URL: http://backend:80
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - frontend_node_modules:/app/node_modules
+    command: sh -c "npm install --no-audit --no-fund && npm run dev:frontend"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - gamevault_net
+
+volumes:
+  mysql_data:
+  backend_uploads:
+  frontend_node_modules:
+
+networks:
+  gamevault_net:
+    driver: bridge

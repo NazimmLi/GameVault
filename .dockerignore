@@ -1,0 +1,23 @@
+# Version control & editor artifacts
+.git
+.gitignore
+.DS_Store
+*.log
+
+# Local environment secrets (never bake into Docker images)
+.env
+.env.*
+backend/.env
+backend/.env.*
+!.env.example
+!backend/.env.example
+
+# Node.js / frontend build outputs & local preview SQLite database
+node_modules
+dist
+data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+public/uploads/*
+backend/public/uploads/*
