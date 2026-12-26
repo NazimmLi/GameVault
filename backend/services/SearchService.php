@@ -18,7 +18,7 @@ final class SearchService
             return [];
         }
 
-        $sql = ProductModel::BASE_SELECT . ' WHERE p.is_active = 1 GROUP BY p.id';
+        $sql = ProductModel::BASE_SELECT . ' WHERE p.is_active = 1';
         $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
         $queryTokens = array_values(array_filter(preg_split('/\s+/', $needle) ?: []));
         $scored = [];
